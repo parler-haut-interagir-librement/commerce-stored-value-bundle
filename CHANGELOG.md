@@ -1,8 +1,22 @@
 # Changelog
 
+[Français](CHANGELOG.fr.md)
+
 All notable changes to `phil/commerce-stored-value-bundle` will be documented in this file.
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
+
+## 0.2.3-alpha - 2026-12-08
+
+### Security
+
+- Requires `phil/commerce-bundle` 0.5.5-alpha, whose payment webhook refuses a body declared too long before reading it,
+  and whose messages no longer copy a client address; earlier versions are no longer accepted.
+
+### Added
+
+- The tests give their instants in UTC, as the mock clocks do: run outside UTC, a card that had expired was still
+  usable, and a refund to it seemed to go nowhere.
 
 ## 0.2.2-alpha - 2026-12-01
 
