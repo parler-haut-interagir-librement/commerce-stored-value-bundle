@@ -17,16 +17,15 @@ The line reads `Gift card CAD 50.00`, costs its value, and takes the configured 
 `max_value` is not sold. Once the order is placed and fully paid, the application issues its cards:
 
 ```php
-foreach ($giftCards->issueFor($order, $clock->now()) as $issued) {
-    $mailer->send(/* $issued->code->toString(): 7KQ2-M9XA-3TFD-W8HC */);
-}
+$giftCardCodes->send($giftCards->issueFor($order, $clock->now()), GiftCardRecipient::buyer($email, $name), 'fr_CA');
 ```
 
 One card per unit, at the face value of the line, whatever promotion lowered its price. **An order with anything
 left to pay issues no card**: `issueFor()` throws `StoredValueRefused` while the core's `Payments::summary()` still
 finds something payable — a pay-later or on-account payment counts once completed. **Issuing twice changes nothing**,
 even from two servers at the same moment — see [Value created once](#value-created-once). The code is known only at
-that moment; afterwards the module keeps its hash and its last four characters.
+that moment; afterwards the module keeps its hash and its last four characters, so the code is sent then — see
+[Sending the code by email](#sending-the-code-by-email).
 
 `issueFor()` returns a `GiftCardIssuance`: going through it goes through the cards issued by this call, each with its
 code; its `issued` property lists them, and its `cards` property lists every card of the order, issued now or before.
@@ -94,6 +93,64 @@ The labels are English by default — `gift_card`, `valid_until` (with `%s` for 
 application printing in another language passes its own. Helvetica prints the Western languages; a shop whose name
 needs any other script passes a TrueType font and its bold. A shop name too long for the card is cut at the last word
 that fits.
+
+### Sending the code by email
+
+`GiftCardCodes::send()` sends the code of each card issued now, one email per card, to the buyer, who hands it on, or
+to the person the card is for, told who sends it and what they wrote:
+
+```php
+use Phil\CommerceStoredValueBundle\Application\GiftCardRecipient;
+
+$issuance = $giftCards->issueFor($order, $clock->now());
+
+$giftCardCodes->send($issuance, GiftCardRecipient::buyer('ada@example.com', 'Ada'), 'en');
+// or
+$giftCardCodes->send($issuance, GiftCardRecipient::giftee('grace@example.com', 'Grace', 'Ada', 'Happy birthday!'), 'fr_CA');
+```
+
+It returns how many codes it sent: none for an issuance that issued no card, whose codes were sent the first time.
+A single newly issued card — sold at the counter, given — is sent the same way, `send($issued, …)`.
+
+| `GiftCardRecipient` | Holds |
+|---|---|
+| `email` | The address the code goes to, up to 254 characters, without spaces or line breaks |
+| `name` | The recipient's name, up to 255 characters on one line, or `null` |
+| `isBuyer` | Whether it is the buyer, from `buyer()`, or the person the card is for, from `giftee()` |
+| `from` | For `giftee()`, the buyer's name as the email shows it, up to 255 characters on one line, or `null` |
+| `message` | For `giftee()`, the buyer's message, up to 1,000 characters, line breaks allowed, or `null` |
+
+With `code_mail` enabled, the module sends the codes through Symfony Mailer:
+
+```yaml
+phil_commerce_stored_value:
+    code_mail:
+        enabled: true
+        from: 'shop@example.com'   # required
+        from_name: 'Le Gnome'      # optional
+        shop: 'Le Gnome'           # required: the name the emails give the shop
+        secret: '%kernel.secret%'  # the default: what the codes are sealed with until sent
+```
+
+The email is in French for a locale starting with `fr`, in English otherwise: the greeting, who sends the card, the
+message, the value, the code, the expiry of a card that has one, and a reminder that whoever has the code can spend
+the card. It has a plain-text part and an HTML part saying the same, without image, link or tracking.
+
+**The code is worth money: it waits sealed.** The email leaves `MailerGiftCardCodeSender` with the code sealed, in its
+parts and in the header `X-Phil-Gift-Card-Code`: XChaCha20-Poly1305 under a key derived from `secret`, bound to the
+address the email goes to, `pcsv.v1.xchacha20poly1305.<base64url>`. When the application routes `SendEmailMessage` to
+an asynchronous Messenger transport, the queued message, its retries and its failure transport hold the sealed code
+only. `GiftCardCodeUnsealer`, a listener of the Mailer's `MessageEvent`, opens it in the transport that sends the
+email, before the listeners that sign or encrypt it, and removes the header.
+
+- A code that does not open — another `secret`, an email moved to another recipient, an altered value — fails the send
+  with an `UnexpectedValueException`: Messenger retries it, then keeps it, sealed, in its failure transport. Changing
+  `secret` while emails are queued leaves them there; restore the former secret to send them.
+- The listener runs on the event dispatcher FrameworkBundle gives the Mailer's transports. A transport built without
+  that dispatcher would send the sealed value: send these emails through the application's Mailer only.
+
+An application with templates of its own implements `Application\Contract\GiftCardCodeSender` instead, and declares
+`GiftCardCodes` with it; it never logs the code, and seals it with `GiftCardCodeSeal` if its emails are queued.
 
 ### Codes
 
@@ -222,6 +279,32 @@ final readonly class GrantReturnCreditHandler
 ```
 
 A handler issuing the cards of an order needs no key: `issueFor()` is idempotent by the order itself.
+
+## The value held at a moment
+
+A card sold or a credit granted is owed until spent: the accounts carry it as a liability. `StoredValueLiability`
+reads it at any moment, per currency:
+
+```php
+foreach ($storedValueLiability->at(new DateTimeImmutable('2026-11-30 23:59:59 America/Toronto')) as $line) {
+    // CAD gift_card paid: $line->outstanding, $line->expired, $line->instruments
+}
+```
+
+| `LiabilityLine` | Holds |
+|---|---|
+| `currency`, `kind`, `origin` | The currency, the kind of instrument, and for a card whether it was paid or given — `null` for store credit and for cards issued before origins were kept |
+| `outstanding` | The value still spendable at that moment |
+| `expired` | The value left on cards past their expiry at that moment, and not voided |
+| `instruments` | How many instruments hold a balance other than zero |
+
+Each line sums the balances the movements up to that moment, included, leave: a report for the end of a past month
+reads the same whenever it is run, whatever was spent or loaded since. A voided card holds nothing. The lines come by
+currency, then kind, then origin. Whether value on a card past its expiry stays owed, and whether given cards count as
+a liability, is the law's and the accountant's: the report shows both apart.
+
+`Application\Contract\StoredValueLedger` reads the balances; `DoctrineStoredValueRepository` implements it with one
+query grouped by instrument.
 
 ## Movements
 
