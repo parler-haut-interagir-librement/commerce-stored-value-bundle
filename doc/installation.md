@@ -82,6 +82,45 @@ bin/console doctrine:migrations:migrate
 
 The module ships no migration: the application generates it from the mapping, as for its own entities.
 
+### Upgrading from 0.2.4 or earlier
+
+A table of batches, `phil_commerce_stored_value_batch`, keeps each batch's label, unique, its moment and its number of
+cards ([Batches](stored-value.md#batches)); the instruments table gains a nullable column, `batch`, the identifier of
+the batch a gift card was issued in, and its index. `doctrine:migrations:diff` writes the migration; it amounts to the
+following.
+
+MySQL and MariaDB:
+
+```sql
+CREATE TABLE phil_commerce_stored_value_batch (
+    id CHAR(36) NOT NULL,
+    label VARCHAR(64) NOT NULL,
+    issued_at DATETIME NOT NULL,
+    card_count INT NOT NULL,
+    UNIQUE INDEX phil_commerce_stored_value_batch_label (label),
+    PRIMARY KEY (id)
+);
+ALTER TABLE phil_commerce_stored_value_instrument ADD batch CHAR(36) DEFAULT NULL;
+CREATE INDEX phil_commerce_stored_value_instrument_batch ON phil_commerce_stored_value_instrument (batch);
+```
+
+PostgreSQL (SQLite: `DATETIME` for `TIMESTAMP(0) WITHOUT TIME ZONE`):
+
+```sql
+CREATE TABLE phil_commerce_stored_value_batch (
+    id CHAR(36) NOT NULL,
+    label VARCHAR(64) NOT NULL,
+    issued_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
+    card_count INT NOT NULL,
+    PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX phil_commerce_stored_value_batch_label ON phil_commerce_stored_value_batch (label);
+ALTER TABLE phil_commerce_stored_value_instrument ADD batch CHAR(36) DEFAULT NULL;
+CREATE INDEX phil_commerce_stored_value_instrument_batch ON phil_commerce_stored_value_instrument (batch);
+```
+
+The table starts empty, and the existing cards keep the column empty: they belong to no batch.
+
 ### Upgrading from 0.1
 
 The movements table gains two nullable columns and two unique constraints, which keep value from being created twice

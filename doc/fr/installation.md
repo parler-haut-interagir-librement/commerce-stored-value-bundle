@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=d7adccc97b7f5bb7ce2c67fba8ebbc8106cd42b177bdc90f200cfb4c90974ff4 -->
+<!-- phil-dev source-sha256=5e821972a39b3524febf5dd8a6bef3905336ead0ddb80a1eab1b9fdba7f37a96 -->
 # Installation
 
 ## Prérequis
@@ -83,6 +83,45 @@ bin/console doctrine:migrations:migrate
 
 Le module ne fournit aucune migration : l'application la génère à partir de la correspondance, comme pour ses propres
 entités.
+
+### Passer d'une version 0.2.4 ou antérieure
+
+Une table des lots, `phil_commerce_stored_value_batch`, garde l'étiquette de chaque lot, unique, son moment et son
+nombre de cartes ([Lots](stored-value.md#lots)) ; la table des instruments gagne une colonne qui accepte `NULL`,
+`batch`, l'identifiant du lot où une carte-cadeau a été émise, et son index. `doctrine:migrations:diff` écrit la
+migration ; elle revient à ce qui suit.
+
+MySQL et MariaDB :
+
+```sql
+CREATE TABLE phil_commerce_stored_value_batch (
+    id CHAR(36) NOT NULL,
+    label VARCHAR(64) NOT NULL,
+    issued_at DATETIME NOT NULL,
+    card_count INT NOT NULL,
+    UNIQUE INDEX phil_commerce_stored_value_batch_label (label),
+    PRIMARY KEY (id)
+);
+ALTER TABLE phil_commerce_stored_value_instrument ADD batch CHAR(36) DEFAULT NULL;
+CREATE INDEX phil_commerce_stored_value_instrument_batch ON phil_commerce_stored_value_instrument (batch);
+```
+
+PostgreSQL (SQLite : `DATETIME` au lieu de `TIMESTAMP(0) WITHOUT TIME ZONE`) :
+
+```sql
+CREATE TABLE phil_commerce_stored_value_batch (
+    id CHAR(36) NOT NULL,
+    label VARCHAR(64) NOT NULL,
+    issued_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
+    card_count INT NOT NULL,
+    PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX phil_commerce_stored_value_batch_label ON phil_commerce_stored_value_batch (label);
+ALTER TABLE phil_commerce_stored_value_instrument ADD batch CHAR(36) DEFAULT NULL;
+CREATE INDEX phil_commerce_stored_value_instrument_batch ON phil_commerce_stored_value_instrument (batch);
+```
+
+La table commence vide, et les cartes existantes laissent la colonne vide : elles n'appartiennent à aucun lot.
 
 ### Passer de la version 0.1
 

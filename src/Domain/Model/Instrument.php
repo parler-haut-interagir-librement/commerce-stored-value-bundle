@@ -22,12 +22,13 @@ use Symfony\Component\Uid\Uuid;
  *
  * A gift card is given or paid for. A given card may expire; a paid card never does, unless it is for a specific
  * service and marked so. **Whether even that is allowed is the law's**, which each shop checks where it sells. A voided
- * instrument loses what it held, and is used no more.
+ * instrument loses what it held, and is used no more. A gift card issued in a batch keeps the batch's identifier.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'phil_commerce_stored_value_instrument')]
 #[ORM\UniqueConstraint(columns: ['code_hash'])]
 #[ORM\UniqueConstraint(columns: ['holder', 'currency'])]
+#[ORM\Index(name: 'phil_commerce_stored_value_instrument_batch', columns: ['batch'])]
 final class Instrument
 {
     public Money $balance {
@@ -66,6 +67,8 @@ final class Instrument
         public readonly ?GiftCardOrigin $origin = null,
         #[ORM\Column(name: 'specific_service', options: ['default' => false])]
         public readonly bool $specificService = false,
+        #[ORM\Column(name: 'batch', length: 36, nullable: true, options: ['fixed' => true])]
+        public readonly ?string $batch = null,
     ) {
     }
 
@@ -78,7 +81,7 @@ final class Instrument
      *
      * @return array{self, Movement}
      */
-    public static function giftCard(GiftCardCode $code, Money $value, DateTimeImmutable $at, ?DateTimeImmutable $expiresAt = null, ?string $orderNumber = null, GiftCardOrigin $origin = GiftCardOrigin::Paid, bool $specificService = false, ?int $issuedUnit = null): array
+    public static function giftCard(GiftCardCode $code, Money $value, DateTimeImmutable $at, ?DateTimeImmutable $expiresAt = null, ?string $orderNumber = null, GiftCardOrigin $origin = GiftCardOrigin::Paid, bool $specificService = false, ?int $issuedUnit = null, ?GiftCardBatch $batch = null): array
     {
         if (null !== $issuedUnit && (null === $orderNumber || $issuedUnit < 0)) {
             throw InvalidValue::because('A gift card is issued under a rank, from 0, among the cards of its order only.');
@@ -94,7 +97,7 @@ final class Instrument
             }
         }
 
-        $card = new self(Uuid::v7()->toRfc4122(), InstrumentKind::GiftCard, $code->hash(), $code->lastFour(), null, $value->currency->code, $at, $expiresAt, $origin, $specificService);
+        $card = new self(Uuid::v7()->toRfc4122(), InstrumentKind::GiftCard, $code->hash(), $code->lastFour(), null, $value->currency->code, $at, $expiresAt, $origin, $specificService, $batch?->id);
 
         $card->add($value, $at);
 

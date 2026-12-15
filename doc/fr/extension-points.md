@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=d8dc43e126b83dc4d0e9bc342e413161acee3f33f35366c16b71844230140d8c -->
+<!-- phil-dev source-sha256=c28838950789fa76752b8c3a251e3d9979cb9a18effbb6ebb8f4d61046592ac2 -->
 # Points d'extension
 
 Ce que le module branche dans `phil/commerce-bundle`, et ce qu'une application implémente, configure ou utilise. Les
@@ -51,6 +51,15 @@ mouvements de chaque instrument jusqu'au moment, inclus, en une seule lecture :
 |---|---|
 | `balancesAt(DateTimeImmutable $at): list<InstrumentBalance>` | Chaque instrument dont les mouvements jusqu'à `$at` laissent un solde autre que zéro, avec sa sorte, son origine et son échéance |
 
+`GiftCardBatchRepository` est un alias public du même adaptateur ; un stockage propre à l'application garde les lots,
+leurs étiquettes uniques, et trouve leurs cartes :
+
+| Méthode | Contrat |
+|---|---|
+| `addBatch(GiftCardBatch $batch, array $cards): bool` | Stocke d'un coup, tout ou rien, le lot et ses cartes avec leurs mouvements `Issued` ; renvoie `false`, sans rien stocker, quand un lot de même étiquette est déjà stocké — une vérification que le stockage rend atomique, par une contrainte unique ou un verrou, jamais en lisant d'abord |
+| `batchLabelled(string $label): ?GiftCardBatch` | Le lot stocké sous l'étiquette, s'il y en a un |
+| `cardsInBatch(GiftCardBatch $batch): list<Instrument>` | Les cartes-cadeaux du lot, quel que soit leur état, de la plus ancienne à la plus récente |
+
 ## Configuration
 
 | Option | Ce qu'elle étend |
@@ -62,6 +71,6 @@ mouvements de chaque instrument jusqu'au moment, inclus, en une seule lecture :
 
 ## Services
 
-`GiftCards`, `StoreCredits`, `StoredValuePayments` et `StoredValueLiability` émettent, rechargent, dépensent et lisent ;
-publics — voir [Valeur stockée](stored-value.md). `GiftCardCodes`, public, envoie les codes quand `code_mail` est
+`GiftCards`, `GiftCardBatches`, `StoreCredits`, `StoredValuePayments` et `StoredValueLiability` émettent, rechargent,
+dépensent et lisent ; publics — voir [Valeur stockée](stored-value.md). `GiftCardCodes`, public, envoie les codes quand `code_mail` est
 activé.

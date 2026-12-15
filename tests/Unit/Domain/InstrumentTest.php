@@ -9,6 +9,7 @@ use Phil\CommerceStoredValueBundle\Domain\Exception\StoredValueRefused;
 use Phil\CommerceStoredValueBundle\Domain\Instrument\GiftCardOrigin;
 use Phil\CommerceStoredValueBundle\Domain\Instrument\InstrumentKind;
 use Phil\CommerceStoredValueBundle\Domain\Instrument\MovementKind;
+use Phil\CommerceStoredValueBundle\Domain\Model\GiftCardBatch;
 use Phil\CommerceStoredValueBundle\Domain\Model\Instrument;
 use Phil\CommerceStoredValueBundle\Domain\Model\Movement;
 use Phil\CommerceStoredValueBundle\Domain\ValueObject\GiftCardCode;
@@ -44,6 +45,17 @@ final class InstrumentTest extends TestCase
             $issued->instrument, $issued->kind, $issued->amount->minorUnits, $issued->balanceAfter->minorUnits, $issued->amount->currency->code, $issued->occurredAt, $issued->orderNumber, $issued->payment, $issued->note,
         ]);
         self::assertSame([null, null], [$issued->issuedUnit, $issued->idempotencyKey]);
+        self::assertNull($card->batch);
+        self::assertNull(Instrument::storeCredit('ada', Currency::of('CAD'), $at)->batch);
+    }
+
+    public function testACardOfABatchKeepsItsIdentifier(): void
+    {
+        $at = new DateTimeImmutable('2026-11-03 10:00:00 UTC');
+        $batch = GiftCardBatch::issue('Salon 2026', 1, $at);
+        [$card] = Instrument::giftCard(GiftCardCode::generate(), self::cad(5_000), $at, null, null, GiftCardOrigin::Paid, false, null, $batch);
+
+        self::assertSame($batch->id, $card->batch);
     }
 
     public function testAnOrdersCardIsIssuedUnderItsRank(): void

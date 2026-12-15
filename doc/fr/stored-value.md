@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=dfcfaff433268c54580c02bc1d19f8a327a7f9e870e8ffa4c6df999eb81cb2f4 -->
+<!-- phil-dev source-sha256=e3079c91977d7e41445bb3f64c2ef9c6d4ba235277915e682cb3ebc88b897be0 -->
 # Valeur stockée
 
 Deux instruments gardent une valeur dans une devise : une **carte-cadeau**, connue par son code, au bénéfice de qui la
@@ -55,6 +55,36 @@ $giftCards->void('7KQ2-M9XA-3TFD-W8HC', $clock->now(), 'Reported stolen');
 ```
 
 Une carte annulée perd ce qu'elle contenait et ne sert plus.
+
+### Lots
+
+`GiftCardBatches` émet jusqu'à 1 000 cartes de même valeur d'un coup, sous une étiquette — les cartes d'une promotion
+distribuées à un salon, celles qu'une entreprise achète pour son personnel —, et les retrouve par elle, pour les lister
+ou annuler d'un coup celles encore actives :
+
+```php
+$issued = $batches->issue('Fair 2026', 200, Money::of(1_000, Currency::of('CAD')), $clock->now(), $clock->now()->modify('+90 days'), GiftCardOrigin::Given);
+
+foreach ($issued as $card) {
+    $pdfs[] = $printer->render($card);                                   // each code, known only now
+}
+
+$batches->batch('Fair 2026');                                            // GiftCardBatch: label, issuedAt, cardCount
+$batches->cards('Fair 2026');                                            // whatever their state, oldest first
+$batches->void('Fair 2026', $clock->now(), 'Promotion over');            // the cards voided now
+```
+
+Un lot est payé sauf s'il est dit donné, et ses cartes suivent les règles de [Donnée ou payée](#donnée-ou-payée). Une
+étiquette compte de 1 à 64 caractères, sans espace autour, et **nomme un seul lot** : le stockage la garde unique, dans
+la table des lots, à côté du moment du lot et de son nombre de cartes. Un second lot sous une étiquette déjà prise est
+refusé avec `StoredValueRefused`, et n'émet rien, qu'il vienne de la même unité de travail ou d'une autre requête au
+même moment. MySQL et MariaDB comparent les étiquettes selon la collation de la table : avec leurs valeurs par défaut,
+des étiquettes qui ne diffèrent que par la casse ou les accents sont la même étiquette.
+
+`issue()` stocke le lot et ses cartes d'un coup, tout ou rien, comme `issueFor()` stocke celles d'une commande : dans
+une transaction à lui, ou imbriquée dans celle de l'appelant, qu'un refus laisse utilisable. Les codes peuvent être
+imprimés ou envoyés dès son retour. `void()` refuse une étiquette qu'aucun lot ne porte, et laisse telles quelles les
+cartes déjà annulées ; l'application vide son unité de travail pour en stocker les mouvements.
 
 ### Donnée ou payée
 

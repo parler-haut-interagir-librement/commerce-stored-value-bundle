@@ -6,25 +6,30 @@ namespace Phil\CommerceStoredValueBundle\Tests\Unit\Support;
 
 use DateTimeImmutable;
 use Override;
+use Phil\CommerceStoredValueBundle\Application\Contract\GiftCardBatchRepository;
 use Phil\CommerceStoredValueBundle\Application\Contract\StoredValueLedger;
 use Phil\CommerceStoredValueBundle\Application\InstrumentBalance;
 use Phil\CommerceStoredValueBundle\Domain\Instrument\InstrumentKind;
 use Phil\CommerceStoredValueBundle\Domain\Instrument\MovementKind;
+use Phil\CommerceStoredValueBundle\Domain\Model\GiftCardBatch;
 use Phil\CommerceStoredValueBundle\Domain\Model\Instrument;
 use Phil\CommerceStoredValueBundle\Domain\Model\Movement;
 use Phil\CommerceStoredValueBundle\Domain\Repository\InstrumentRepository;
 use Phil\Money\Money;
 
 /**
- * Instruments and movements, in memory.
+ * Instruments, their batches and movements, in memory.
  */
-final class InMemoryInstruments implements InstrumentRepository, StoredValueLedger
+final class InMemoryInstruments implements InstrumentRepository, StoredValueLedger, GiftCardBatchRepository
 {
     /** @var array<string, Instrument> */
     public array $instruments = [];
 
     /** @var list<Movement> */
     public array $movements = [];
+
+    /** @var array<string, GiftCardBatch> by label */
+    public array $batches = [];
 
     #[Override]
     public function findInstrument(string $id): ?Instrument
@@ -105,6 +110,35 @@ final class InMemoryInstruments implements InstrumentRepository, StoredValueLedg
         }
 
         return $cards;
+    }
+
+    #[Override]
+    public function addBatch(GiftCardBatch $batch, array $cards): bool
+    {
+        if (isset($this->batches[$batch->label])) {
+            return false;
+        }
+
+        $this->batches[$batch->label] = $batch;
+
+        foreach ($cards as [$card, $issued]) {
+            $this->addInstrument($card);
+            $this->addMovement($issued);
+        }
+
+        return true;
+    }
+
+    #[Override]
+    public function batchLabelled(string $label): ?GiftCardBatch
+    {
+        return $this->batches[$label] ?? null;
+    }
+
+    #[Override]
+    public function cardsInBatch(GiftCardBatch $batch): array
+    {
+        return array_values(array_filter($this->instruments, static fn (Instrument $instrument): bool => $instrument->batch === $batch->id));
     }
 
     #[Override]

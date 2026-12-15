@@ -6,6 +6,30 @@ All notable changes to `phil/commerce-stored-value-bundle` will be documented in
 
 Updates should follow the [Keep a CHANGELOG](https://keepachangelog.com/) principles.
 
+## 0.2.5-alpha - 2026-12-15
+
+### Added
+
+- Gift cards issued and voided in batches, under a label: `GiftCardBatches::issue()` issues 1 to 1,000 cards of the
+  same value, paid or given, each with its code, and stores the batch with its cards at once, all or none; `batch()`
+  finds it; `cards()` lists its cards; `void()` voids those still active. A label is 1 to 64 characters and names one
+  batch, unique in the new table `phil_commerce_stored_value_batch` beside the batch's moment and number of cards
+  (`GiftCardBatch`): a second batch under it is refused, whether in the same unit of work or from another request at
+  the same moment. Each card keeps the batch's identifier, `Instrument::$batch`, in the nullable column `batch` of
+  `phil_commerce_stored_value_instrument`, indexed: a migration creates the table and adds the column without touching
+  the existing rows. Batches are stored and read through the port `GiftCardBatchRepository`, which
+  `DoctrineStoredValueRepository` implements.
+
+### Changed
+
+- Accepts `phil/ddd-bundle` 0.4, the minor version its main branch opens, as well as 0.3.
+- Accepts `phil/money` 0.2, the minor version its main branch opens, as well as 0.1.
+
+### Security
+
+- Requires `phil/commerce-bundle` 0.5.7-alpha, released beside this version, which requires the security release of
+  `phil/safe-http`; earlier versions are no longer accepted.
+
 ## 0.2.4-alpha - 2026-12-11
 
 ### Added
