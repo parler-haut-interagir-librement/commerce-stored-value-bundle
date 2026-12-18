@@ -26,8 +26,9 @@
         "doctrine/dbal": "^4.6",
         "doctrine/event-manager": "^2.1",
         "doctrine/orm": "^3.8",
-        "phil/commerce-bundle": "^0.5.8@dev",
-        "phil/ddd-bundle": "^0.4.1@dev",
+        "phil/commerce-bundle": "^0.6@dev",
+        "phil/ddd": "^0.1@dev",
+        "phil/ddd-bundle": "^0.5@dev",
         "phil/money": "^0.1@dev || ^0.2@dev",
         "phil/paged-media": "^0.2@dev",
         "psr/clock": "^1.0",
@@ -49,6 +50,10 @@
         "symfony/mime": "^8.2.2",
         "symfony/process": "^8.2"
     },
+    "conflict": {
+        "symfony/mailer": "<8.2.2",
+        "symfony/mime": "<8.2.2"
+    },
     "suggest": {
         "symfony/mailer": "To send the code of each gift card issued by email"
     },
@@ -66,7 +71,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.2.x-dev"
+            "dev-main": "0.3.x-dev"
         }
     }
 }
