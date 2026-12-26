@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=e196522fd254751254db6fde5f7a8dad759c62b2ff235b74ee860d08a05f956d -->
+<!-- phil-dev source-sha256=57fb900e0be4267071627afb370d757310c1b6f497ced354c1083e670439e863 -->
 # Journal des modifications
 
 [English](CHANGELOG.md)
@@ -6,6 +6,22 @@
 Tous les changements notables de `phil/commerce-stored-value-bundle` sont consignés dans ce fichier.
 
 Les mises à jour suivent les principes de [Keep a CHANGELOG](https://keepachangelog.com/).
+
+## 0.3.1-alpha - 2026-12-26
+
+### Modifié
+
+- Accepte `phil/commerce-bundle` 0.7, la version mineure qu'ouvre sa branche principale, ainsi que 0.6.
+
+### Sécurité
+
+- `GiftCards::issueFor()` n'émet les cartes d'une commande qu'une fois son argent encaissé. Elle lisait ce qu'un nouveau
+  paiement peut encore demander : un paiement commencé et jamais terminé, seulement autorisé, déclaré hors ligne et non
+  reçu, ou contesté laissait donc sortir les cartes, prêtes à dépenser. Les paiements terminés, moins leurs
+  remboursements, doivent maintenant couvrir la commande ; sinon, `StoredValueRefused` donne le montant qui reste à
+  encaisser. Une application qui l'appelle depuis la page où l'acheteur revient reçoit maintenant cette exception :
+  l'appeler une fois la notification du processeur appliquée. Pour une commande dont les cartes sont déjà émises, une
+  contestation fait lever l'appel aussi, au lieu de rendre les cartes ; elles restent actives jusqu'à `voidFor()`.
 
 ## 0.3.0-alpha - 2026-12-18
 
