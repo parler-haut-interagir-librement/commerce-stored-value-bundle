@@ -26,9 +26,9 @@
         "doctrine/dbal": "^4.6",
         "doctrine/event-manager": "^2.1",
         "doctrine/orm": "^3.8",
-        "phil/commerce-bundle": "^0.6@dev || ^0.7@dev",
+        "phil/commerce-bundle": "^0.8@dev",
         "phil/ddd": "^0.1@dev",
-        "phil/ddd-bundle": "^0.5@dev",
+        "phil/ddd-bundle": "^0.5@dev || ^0.6@dev",
         "phil/money": "^0.1@dev || ^0.2@dev",
         "phil/paged-media": "^0.2@dev",
         "psr/clock": "^1.0",
@@ -39,6 +39,7 @@
     "require-dev": {
         "doctrine/doctrine-bundle": "^3.4",
         "doctrine/persistence": "^4.2",
+        "phil/privacy-bundle": "^0.6.4@dev || ^0.7@dev",
         "phpunit/phpunit": "^13.4",
         "psr/log": "^3.0",
         "symfony/clock": "^8.2",
@@ -51,10 +52,12 @@
         "symfony/process": "^8.2"
     },
     "conflict": {
+        "phil/privacy-bundle": "<0.6.4",
         "symfony/mailer": "<8.2.2",
         "symfony/mime": "<8.2.2"
     },
     "suggest": {
+        "phil/privacy-bundle": "For the store credit of a customer in the export and the erasure of their data",
         "symfony/mailer": "To send the code of each gift card issued by email"
     },
     "minimum-stability": "dev",
@@ -71,7 +74,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.3.x-dev"
+            "dev-main": "0.4.x-dev"
         }
     }
 }

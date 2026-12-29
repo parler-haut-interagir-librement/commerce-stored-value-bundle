@@ -8,6 +8,7 @@ use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use LogicException;
 use Phil\CommerceStoredValueBundle\Application\Contract\GiftCardBatchRepository;
 use Phil\CommerceStoredValueBundle\Application\Contract\GiftCardCodeSender;
+use Phil\CommerceStoredValueBundle\Application\Contract\StoreCreditRecords;
 use Phil\CommerceStoredValueBundle\Application\Contract\StoredValueLedger;
 use Phil\CommerceStoredValueBundle\Application\GiftCardBatches;
 use Phil\CommerceStoredValueBundle\Application\GiftCardCodes;
@@ -18,10 +19,12 @@ use Phil\CommerceStoredValueBundle\Application\StoredValueGateway;
 use Phil\CommerceStoredValueBundle\Application\StoredValueLiability;
 use Phil\CommerceStoredValueBundle\Application\StoredValuePayments;
 use Phil\CommerceStoredValueBundle\Domain\Repository\InstrumentRepository;
+use Phil\CommerceStoredValueBundle\Infrastructure\Doctrine\BinaryKeysListener;
 use Phil\CommerceStoredValueBundle\Infrastructure\Doctrine\DoctrineStoredValueRepository;
 use Phil\CommerceStoredValueBundle\Infrastructure\Mailer\GiftCardCodeSeal;
 use Phil\CommerceStoredValueBundle\Infrastructure\Mailer\GiftCardCodeUnsealer;
 use Phil\CommerceStoredValueBundle\Infrastructure\Mailer\MailerGiftCardCodeSender;
+use Phil\CommerceStoredValueBundle\Infrastructure\Privacy\StoreCreditPrivacy;
 use Phil\CommerceStoredValueBundle\PhilCommerceStoredValueBundle;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -110,6 +113,17 @@ final class PhilCommerceStoredValueBundleTest extends TestCase
         self::assertSame('doctrine.orm.entity_manager', (string) $argument);
     }
 
+    public function testTheStoreCreditIsPartOfThePrivacyRequests(): void
+    {
+        $container = $this->load([]);
+        $privacy = $container->getDefinition(StoreCreditPrivacy::class);
+
+        self::assertTrue($privacy->isAutowired());
+        self::assertSame([[]], $privacy->getTag('phil_privacy.exporter'));
+        self::assertSame([[]], $privacy->getTag('phil_privacy.eraser'));
+        self::assertSame(DoctrineStoredValueRepository::class, (string) $container->getAlias(StoreCreditRecords::class));
+    }
+
     public function testCodesAreMailedOnlyWhenEnabled(): void
     {
         $container = $this->load([]);
@@ -183,7 +197,7 @@ final class PhilCommerceStoredValueBundleTest extends TestCase
 
         self::assertTrue($container->hasDefinition(GiftCardSellables::class));
 
-        foreach ([GiftCards::class, GiftCardBatches::class, StoreCredits::class, StoredValuePayments::class, StoredValueLiability::class, StoredValueGateway::class, DoctrineStoredValueRepository::class] as $service) {
+        foreach ([GiftCards::class, GiftCardBatches::class, StoreCredits::class, StoredValuePayments::class, StoredValueLiability::class, StoredValueGateway::class, DoctrineStoredValueRepository::class, StoreCreditPrivacy::class] as $service) {
             self::assertFalse($container->hasDefinition($service), $service);
         }
 
@@ -206,6 +220,11 @@ final class PhilCommerceStoredValueBundleTest extends TestCase
         $this->expectExceptionMessageIsOrContains('PhilCommerceStoredValueBundle is a module of the core of commerce: register PhilCommerceBundle, from phil/commerce-bundle, too.');
 
         $this->prepending()->prepend(new ContainerBuilder());
+    }
+
+    public function testTheMappingIsAdaptedToMySqlAsTheOrmLoadsIt(): void
+    {
+        self::assertSame([['event' => 'loadClassMetadata']], $this->load([])->getDefinition(BinaryKeysListener::class)->getTag('doctrine.event_listener'));
     }
 
     /**

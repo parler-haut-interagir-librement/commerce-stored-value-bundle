@@ -15,10 +15,13 @@ use Phil\CommerceStoredValueBundle\Application\StoreCredits;
 use Phil\CommerceStoredValueBundle\Application\StoredValueGateway;
 use Phil\CommerceStoredValueBundle\Application\StoredValueLiability;
 use Phil\CommerceStoredValueBundle\Application\StoredValuePayments;
+use Phil\CommerceStoredValueBundle\Infrastructure\Doctrine\BinaryKeysListener;
 use Phil\CommerceStoredValueBundle\Infrastructure\Doctrine\DoctrineStoredValueRepository;
 use Phil\CommerceStoredValueBundle\Infrastructure\Mailer\GiftCardCodeSeal;
 use Phil\CommerceStoredValueBundle\Infrastructure\Mailer\GiftCardCodeUnsealer;
 use Phil\CommerceStoredValueBundle\Infrastructure\Mailer\MailerGiftCardCodeSender;
+use Phil\CommerceStoredValueBundle\Infrastructure\Privacy\StoreCreditPrivacy;
+use Phil\PrivacyBundle\Application\Contract\PersonalDataEraser;
 use ReflectionClass;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
@@ -32,13 +35,19 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 /**
  * Stored value, a module of the core of commerce: digital gift cards — sold as a sellable, issued with a code, loaded,
  * voided, their codes sent by email — and customers' store credit, both spent as payments of the core, alone or beside
- * another method; and the value they hold at a moment, per currency.
+ * another method; and the value they hold at a moment, per currency. With `phil/privacy-bundle`, a customer's store credit
+ * is part of their access and erasure requests.
  *
  * The module plugs into `phil/commerce-bundle`, and refuses to load without it. With DoctrineBundle, instruments and
  * their movements are mapped and stored.
  */
 final class PhilCommerceStoredValueBundle extends AbstractBundle
 {
+    /** The tags phil/privacy-bundle gathers its exporters and erasers by. */
+    public const string PRIVACY_EXPORTER_TAG = 'phil_privacy.exporter';
+
+    public const string PRIVACY_ERASER_TAG = 'phil_privacy.eraser';
+
     #[Override]
     protected string $extensionAlias = 'phil_commerce_stored_value';
 
@@ -146,6 +155,8 @@ final class PhilCommerceStoredValueBundle extends AbstractBundle
             $services->set($service)->autowire()->public();
         }
 
+        $services->set(BinaryKeysListener::class)->tag('doctrine.event_listener', ['event' => 'loadClassMetadata']);
+
         // The ports by reflection: the bundle class wires adapters, and names no class of the domain.
         foreach ([DoctrineStoredValueRepository::class] as $adapter) {
             $services->set($adapter)->args([service('doctrine.orm.entity_manager')]);
@@ -153,6 +164,13 @@ final class PhilCommerceStoredValueBundle extends AbstractBundle
             foreach (new ReflectionClass($adapter)->getInterfaceNames() as $port) {
                 $services->alias($port, $adapter)->public();
             }
+        }
+
+        if (interface_exists(PersonalDataEraser::class)) {
+            $services->set(StoreCreditPrivacy::class)
+                ->autowire()
+                ->tag(self::PRIVACY_EXPORTER_TAG)
+                ->tag(self::PRIVACY_ERASER_TAG);
         }
     }
 

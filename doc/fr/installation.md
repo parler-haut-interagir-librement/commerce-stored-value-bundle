@@ -1,4 +1,4 @@
-<!-- phil-dev source-sha256=5e821972a39b3524febf5dd8a6bef3905336ead0ddb80a1eab1b9fdba7f37a96 -->
+<!-- phil-dev source-sha256=c44fe4c1fe4c8547cbabd732570847dd605536ae38dafff3c06bcd7c273450c5 -->
 # Installation
 
 ## Prérequis
@@ -157,3 +157,77 @@ Les lignes existantes gardent les deux colonnes vides. Un index unique laisse un
 vide une colonne qui en fait partie, sur MySQL, MariaDB, PostgreSQL et SQLite, si bien que les cartes émises avant la
 mise à niveau, et les mouvements sans clé, n'entrent jamais en collision ; les cartes qu'une commande émet ensuite
 prennent les rangs qui suivent ceux qu'elle avait déjà.
+
+## Mise à niveau vers la 0.4
+
+Sur MySQL et MariaDB, ces colonnes prennent la collation `utf8mb4_bin`, comme les numéros de commande et les clients
+de `phil/commerce-bundle` 0.8 :
+
+| Table | Colonnes |
+|---|---|
+| `phil_commerce_stored_value_instrument` | `holder` |
+| `phil_commerce_stored_value_movement` | `idempotency_key`, `order_number` |
+
+`doctrine:migrations:diff` écrit une seule migration pour ce module et `phil/commerce-bundle` ; exécutez-la avec
+`doctrine:migrations:migrate`. Chaque ligne est gardée. Le serveur réécrit les tables et retient les écritures pendant
+ce temps : choisissez un moment calme pour les grandes. Sur PostgreSQL et SQLite, le diff est vide.
+
+L'ancienne collation prenait `a-1` pour `A-1` : une ligne écrite sous une autre casse que sa commande était trouvée
+avec elle, et ne l'est plus après la migration. Listez ces lignes **avant** la migration, et écrivez-y le numéro exact
+de la commande. Rien de listé, rien à faire :
+
+```sql
+SELECT 'phil_commerce_stored_value_movement.order_number' AS source, o.number, x.order_number FROM phil_commerce_order o
+    JOIN phil_commerce_stored_value_movement x ON x.order_number = o.number AND CAST(x.order_number AS BINARY) <> CAST(o.number AS BINARY);
+```
+
+Elle prenait aussi `ann` pour `Ann`. Si l'application écrivait la même personne de deux façons, ce qui est à elle se
+sépare après la migration : listez ces personnes **avant**, et écrivez l'identifiant que l'application emploie
+aujourd'hui. Pour deux personnes différentes, rien à faire :
+
+```sql
+SELECT p.person, GROUP_CONCAT(DISTINCT CONVERT(p.person USING utf8mb4) COLLATE utf8mb4_bin) AS spellings FROM (
+    SELECT holder AS person FROM phil_commerce_stored_value_instrument WHERE holder IS NOT NULL
+) p GROUP BY p.person HAVING COUNT(DISTINCT CONVERT(p.person USING utf8mb4) COLLATE utf8mb4_bin) > 1;
+```
+
+Un octroi fait à l'une de deux personnes pendant que l'autre avait un crédit est allé à ce crédit, et y reste : la
+migration ne peut pas savoir à qui il est. Les mouvements qui nomment une commande le disent ; listez-les aussi
+**avant** la migration, puis corrigez ce qui est allé à la mauvaise personne :
+
+```sql
+SELECT i.id, i.holder, o.customer, m.id AS movement, m.order_number, m.amount
+FROM phil_commerce_stored_value_movement m
+    JOIN phil_commerce_stored_value_instrument i ON i.id = m.instrument
+    JOIN phil_commerce_order o ON o.number = m.order_number
+WHERE i.holder = o.customer AND CAST(i.holder AS BINARY) <> CAST(o.customer AS BINARY);
+```
+
+### Les moments en UTC
+
+Jusqu'à la 0.3, `occurred_at`, `opened_at` et `issued_at` gardaient l'heure locale du moment donné, sans son fuseau. Ils
+sont désormais écrits, comparés et relus en UTC ; le type SQL est le même, et le schéma ne change pas. Si PHP et
+l'horloge de l'application étaient en UTC, il n'y a rien à faire. Sinon, convertissez les lignes une seule fois, dans
+une migration Doctrine de l'application, boutique fermée et avant que le nouveau code écrive quoi que ce soit, en
+donnant le fuseau dans lequel les moments étaient écrits — `America/Toronto` ici :
+
+```sql
+-- MySQL and MariaDB: named zones need the time zone tables (mysql_tzinfo_to_sql).
+UPDATE phil_commerce_stored_value_movement SET occurred_at = CONVERT_TZ(occurred_at, 'America/Toronto', 'UTC');
+UPDATE phil_commerce_stored_value_instrument SET opened_at = CONVERT_TZ(opened_at, 'America/Toronto', 'UTC');
+UPDATE phil_commerce_stored_value_batch SET issued_at = CONVERT_TZ(issued_at, 'America/Toronto', 'UTC');
+
+-- PostgreSQL
+UPDATE phil_commerce_stored_value_movement SET occurred_at = (occurred_at AT TIME ZONE 'America/Toronto') AT TIME ZONE 'UTC';
+UPDATE phil_commerce_stored_value_instrument SET opened_at = (opened_at AT TIME ZONE 'America/Toronto') AT TIME ZONE 'UTC';
+UPDATE phil_commerce_stored_value_batch SET issued_at = (issued_at AT TIME ZONE 'America/Toronto') AT TIME ZONE 'UTC';
+```
+
+- **Sans les tables de fuseaux horaires, `CONVERT_TZ` rend `NULL`** : `SELECT CONVERT_TZ('2026-01-01',
+  'America/Toronto', 'UTC');` doit d'abord répondre une date.
+- **Jamais deux fois** : une seconde exécution déplace encore chaque moment.
+- La nuit où l'on recule les horloges, une heure se produit deux fois, et une heure locale enregistrée ne dit pas
+  laquelle c'était : une ligne de cette heure peut finir avec une heure d'écart.
+- Des lignes écrites dans deux fuseaux se distinguent par une condition que seule l'application connaît.
+
+`expires_at` n'est pas converti : le jour où une carte expire est celui qui lui a été donné.
